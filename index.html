@@ -136,7 +136,27 @@
     max-width: 100%;
     white-space: normal;
     text-wrap: balance;
+    /* a soft dark halo so words stay readable over busy backgrounds */
+    text-shadow: 0 0 14px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9);
   }
+  .cell-text .frag-line { display: block; }
+  .cell-text .fragment.vertical {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    max-height: 100%;
+  }
+  .cell-text .fragment.echo-source { position: relative; }
+  .cell-text .echo-ghost {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    text-shadow: none;
+  }
+  .cell-text .word {
+    opacity: 0;
+    transition: opacity 700ms ease;
+  }
+  .cell-text.visible .word { opacity: 1; }
 
   .cell-text::before {
     content: '';
@@ -846,8 +866,119 @@ function pickFragment(longForm = false) {
   return { text: active[Math.floor(Math.random() * active.length)], longForm };
 }
 
-function actuateFragments() {
-  return [0, 1, 2].map(() => pickFragment(Math.random() < 0.28));
+// ── the four operations (BuildTech.md) ───────────────────────────────────
+// select: lift a fragment untouched. recombine: set two distant fragments
+// side by side, unsmoothed. mutate: one small change — drop a clause, flip a
+// phrase, or swap one word for another from the corpus. generate: waits for
+// the slow-alchemy agent pass; until then it falls back to select.
+const OPERATION_WEIGHTS = { select: 0.40, recombine: 0.30, mutate: 0.20, generate: 0.10 };
+
+const STOPWORDS = new Set(('the a an and or but of to in on at by for with from as is are was were be been ' +
+  'it its this that these those i you he she we they my your his her our their not no so if then than ' +
+  'into onto over under about there here what when where which who whom why how just also very would ' +
+  'could should will shall have has had does did doing being because while').split(' '));
+
+function weightedRoll(weights) {
+  const entries = Object.entries(weights);
+  let r = Math.random() * entries.reduce((s, [, w]) => s + w, 0);
+  for (const [key, w] of entries) { if ((r -= w) <= 0) return key; }
+  return entries[0][0];
+}
+
+let _vocab = null;
+function corpusVocabulary() {
+  if (_vocab) return _vocab;
+  const pool = buildFragmentPool();
+  const words = new Set();
+  for (const text of [...pool.short, ...pool.long]) {
+    for (const raw of text.split(/\s+/)) {
+      const w = raw.replace(/[^A-Za-z]/g, '').toLowerCase();
+      if (w.length >= 4 && w.length <= 12 && !STOPWORDS.has(w)) words.add(w);
+    }
+  }
+  _vocab = [...words];
+  return _vocab;
+}
+
+function tidySentence(s) {
+  s = s.trim().replace(/^[,;:—\-\s]+/, '').replace(/[,;:—\-\s]+$/, '');
+  if (!s) return s;
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(s) ? s : s + '.';
+}
+
+function dropClause(text) {
+  const parts = text.split(/,\s+|;\s+|\s+—\s+|\s+(?:and|but|or|because|while|yet)\s+/)
+    .filter(p => p.length >= 18);
+  if (parts.length < 2) return null;
+  return tidySentence(pick(parts));
+}
+
+function invertPhrase(text) {
+  const i = text.indexOf(', ');
+  if (i < 10 || i > text.length - 12) return null;
+  const first  = text.slice(0, i);
+  const second = text.slice(i + 2).replace(/[.!?]+$/, '');
+  const lowered = /^I\b/.test(first) ? first : first.charAt(0).toLowerCase() + first.slice(1);
+  return tidySentence(second + ', ' + lowered);
+}
+
+function substituteWord(text) {
+  const words = text.split(' ');
+  const candidates = words
+    .map((w, i) => ({ i, core: w.replace(/[^A-Za-z]/g, '') }))
+    .filter(({ core }) => core.length >= 5 && !STOPWORDS.has(core.toLowerCase()));
+  if (!candidates.length) return null;
+  const { i, core } = pick(candidates);
+  const vocab = corpusVocabulary().filter(v => Math.abs(v.length - core.length) <= 3 && v !== core.toLowerCase());
+  if (!vocab.length) return null;
+  let replacement = pick(vocab);
+  if (/^[A-Z]/.test(core)) replacement = replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  words[i] = words[i].replace(core, replacement);
+  return words.join(' ');
+}
+
+function mutateFragment(longForm) {
+  const base = pickFragment(longForm);
+  const ops = [dropClause, invertPhrase, substituteWord].sort(() => Math.random() - 0.5);
+  for (const op of ops) {
+    const out = op(base.text);
+    if (out && out !== base.text && out.length >= 14) {
+      return { text: out, longForm: out.length > FRAG_MAX, op: 'mutate' };
+    }
+  }
+  return { ...base, op: 'select' };
+}
+
+function recombineFragments() {
+  const a = pickFragment(false);
+  const b = pickFragment(false);
+  const text = a.text + '\n' + b.text;
+  return { text, longForm: text.length > 150, op: 'recombine' };
+}
+
+function operateFragment({ allowRecombine = true, preferShort = false } = {}) {
+  let op = weightedRoll(OPERATION_WEIGHTS);
+  if (op === 'recombine' && !allowRecombine) op = 'mutate';
+  const longForm = preferShort ? false : Math.random() < 0.28;
+  if (op === 'recombine') return recombineFragments();
+  if (op === 'mutate')    return mutateFragment(longForm);
+  return { ...pickFragment(longForm), op: 'select' };   // select, and generate for now
+}
+
+// ── room text modes: how the words speak in this room ─────────────────────
+// scatter: three presences in the open space (the original gesture).
+// whisper: one fragment, large and quiet.
+// stanza:  fragments broken at their pauses into short lines, like verse.
+// cascade: one fragment steps down the room phrase by phrase.
+// echo:    one fragment repeats behind itself, fainter, like reverb.
+const ROOM_MODE_WEIGHTS = { scatter: 0.38, whisper: 0.15, stanza: 0.17, cascade: 0.14, echo: 0.16 };
+
+function actuateFragments(roomMode = 'scatter') {
+  if (roomMode === 'whisper') {
+    return [operateFragment({ allowRecombine: false, preferShort: true })];
+  }
+  return [0, 1, 2].map(() => operateFragment());
 }
 
 
@@ -1069,6 +1200,112 @@ function targetTactile(glyphs, field) {
 
 
 // ═══════════════════════════════════════════════════════════════════════════
+// ENGINE 4D: TEXT SHAPING — breath, line and gesture for each presence
+// ═══════════════════════════════════════════════════════════════════════════
+// Break text at its natural pauses into short lines (stanza).
+function breakAtPauses(text, maxWords = 5) {
+  const lines = [];
+  for (const chunk of text.split(/\n|(?<=[,;:—.!?])\s+/)) {
+    const words = chunk.trim().split(/\s+/).filter(Boolean);
+    while (words.length > maxWords + 1) {
+      const n = 3 + Math.floor(Math.random() * (maxWords - 2));
+      lines.push(words.splice(0, n).join(' '));
+    }
+    if (words.length) lines.push(words.join(' '));
+  }
+  return lines;
+}
+
+// Break text into small phrases of 2–4 words (cascade).
+function breakIntoPhrases(text) {
+  const words = text.replace(/\n/g, ' ').split(/\s+/).filter(Boolean);
+  const lines = [];
+  while (words.length) {
+    let n = 2 + Math.floor(Math.random() * 3);
+    if (words.length - n === 1) n += 1;
+    lines.push(words.splice(0, n).join(' '));
+  }
+  return lines;
+}
+
+// Size text so `lineCount` lines fit the cell, never larger than `cap`.
+function fitLines(rect, lines, lineHeight, cap, floor = 11) {
+  const W = window.innerWidth, H = window.innerHeight;
+  const cellW = rect.w * W * 0.84, cellH = rect.h * H * 0.80;
+  const longest = Math.max(...lines.map(l => l.length), 1);
+  const byWidth  = cellW / (longest * 0.58);
+  const byHeight = cellH / (lines.length * lineHeight);
+  return clamp(Math.min(byWidth, byHeight, cap), floor, cap);
+}
+
+function shapeRoomText(assignments, roomMode) {
+  const W = window.innerWidth, H = window.innerHeight;
+  const echoIdx    = roomMode === 'echo' ? Math.floor(Math.random() * assignments.length) : -1;
+  const arrivalIdx = Math.random() < 0.24 ? Math.floor(Math.random() * assignments.length) : -1;
+
+  return assignments.map((a, i) => {
+    const { fragment, cell } = a;
+    const style = { ...a.style };
+    const lh = parseFloat(style.lineHeight) || 1.25;
+    let size = parseFloat(style.fontSize) || 16;
+    const shape = { lines: fragment.text.split('\n'), cascade: false, echo: i === echoIdx,
+                    arrival: i === arrivalIdx, vertical: false };
+
+    if (roomMode === 'whisper') {
+      shape.lines = breakAtPauses(fragment.text, 6);
+      size = fitLines(cell, shape.lines, lh, 58, 20);
+      style.opacity = rand(0.58, 0.78);
+      style.letterSpacing = rand(0.02, 0.07).toFixed(3) + 'em';
+      style.textAlign = 'center';
+    } else if (roomMode === 'stanza') {
+      shape.lines = breakAtPauses(fragment.text, 4 + Math.floor(Math.random() * 2));
+      size = Math.min(size, fitLines(cell, shape.lines, lh, 30));
+    } else if (roomMode === 'cascade' && i === 0) {
+      shape.lines = breakIntoPhrases(fragment.text).slice(0, 9);
+      shape.cascade = true;
+      style.textAlign = 'left';
+      const stepped = shape.lines.map((l, k) => ' '.repeat(Math.round(k * 2.6)) + l);
+      size = Math.min(size * 1.1, fitLines(cell, stepped, lh, 32));
+    }
+
+    // margin: a short line runs vertically along a tall, narrow cell
+    const cellPxW = cell.w * W, cellPxH = cell.h * H;
+    if (roomMode !== 'whisper' && !shape.cascade && !shape.echo &&
+        cellPxH > cellPxW * 0.95 && cellPxH > 220 && fragment.text.length <= 90 && Math.random() < 0.22) {
+      shape.vertical = true;
+      shape.lines = [fragment.text.replace(/\n/g, ' ')];
+      const colLen = cellPxH * 0.80, colRoom = cellPxW * 0.70;
+      size = clamp(Math.sqrt((colRoom * colLen) / (fragment.text.length * 0.62 * lh)), 11, 22);
+    }
+
+    style.fontSize = Math.round(size) + 'px';
+    return { ...a, style, shape };
+  });
+}
+
+// Fill a fragment element with its lines; optionally step them (cascade)
+// or let the words arrive one at a time.
+function fillFragment(el, { lines, cascade, arrival }) {
+  let w = 0;
+  lines.forEach((line, li) => {
+    const lineEl = document.createElement('span');
+    lineEl.className = 'frag-line';
+    if (cascade) lineEl.style.paddingLeft = (li * 1.5).toFixed(1) + 'em';
+    for (const tok of line.split(/(\s+)/)) {
+      if (!tok) continue;
+      if (!arrival || /^\s+$/.test(tok)) { lineEl.appendChild(document.createTextNode(tok)); continue; }
+      const span = document.createElement('span');
+      span.className = 'word';
+      span.style.transitionDelay = (900 + w++ * 190) + 'ms';
+      span.textContent = tok;
+      lineEl.appendChild(span);
+    }
+    el.appendChild(lineEl);
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
 // RENDER — composing the room
 // ═══════════════════════════════════════════════════════════════════════════
 const roomEl   = document.getElementById('room');
@@ -1224,12 +1461,14 @@ function renderRoom(options = {}) {
     }
   }
 
-  // 4. text — three fragments placed in the open space around the media
-  const fragments  = actuateFragments();
+  // 4. text — the room chooses how its words speak, then places them
+  const roomMode   = weightedRoll(ROOM_MODE_WEIGHTS);
+  roomEl.dataset.textMode = roomMode;
+  const fragments  = actuateFragments(roomMode);
   const field      = coherenceClearanceCrystallizer({ zone, background: bg.item, tonal, fragments });
-  const assignments = targetTactile(fragments, field);
+  const assignments = shapeRoomText(targetTactile(fragments, field), roomMode);
 
-  assignments.forEach(({ fragment, cell: rect, style }, i) => {
+  assignments.forEach(({ fragment, cell: rect, style, shape }, i) => {
     const textCell = document.createElement('div');
     textCell.className = 'cell cell-text';
 
@@ -1246,8 +1485,22 @@ function renderRoom(options = {}) {
     });
 
     const fragEl = document.createElement('div');
-    fragEl.className = 'fragment';
-    fragEl.textContent = fragment.text;
+    fragEl.className = 'fragment' + (shape.vertical ? ' vertical' : '');
+    fragEl.dataset.op = fragment.op || 'select';
+    fillFragment(fragEl, shape);
+    if (shape.echo) {
+      // reverb: two fainter copies drift behind the original
+      const template = fragEl.cloneNode(true);
+      [[0.9, 0.28], [1.8, 0.12]].forEach(([step, alpha], k) => {
+        const ghost = template.cloneNode(true);
+        ghost.classList.add('echo-ghost');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.opacity = alpha;
+        ghost.style.transform = `translate(${(k % 2 ? -1 : 1) * step * 0.6}em, ${step * 0.55}em)`;
+        fragEl.appendChild(ghost);
+      });
+      fragEl.classList.add('echo-source');
+    }
     textCell.appendChild(fragEl);
     roomEl.appendChild(textCell);
 
