@@ -473,6 +473,12 @@ const bgFiles = [
   '3.jpg',
   '4.jpg'
 ];
+// Backgrounds made for a specific zone — these always stay in their zone.
+// Files live at bg/Gen-<zone>-<n>.jpg
+const zoneBgCounts = { water: 4, air: 4, fire: 5, earth: 4, meta: 5 };
+const zonedBg = Object.entries(zoneBgCounts).flatMap(([zone, n]) =>
+  Array.from({ length: n }, (_, i) => ({ file: `Gen-${zone}-${i + 1}.jpg`, zone }))
+);
 function sourceFromCdnOrUrl(src) {
   return /^https?:\/\//.test(src) ? src : MEDIA_BASE + 'bg/' + src;
 }
@@ -492,10 +498,16 @@ const media = {
     kind: 'video', id: n, zone: roll(),
     src: MEDIA_BASE + 'video/' + n + '.mp4'
   })),
-  bg: bgFiles.map(f => ({
-    id: idFromSource(f), zone: roll(),
-    src: sourceFromCdnOrUrl(f)
-  }))
+  bg: [
+    ...bgFiles.map(f => ({
+      id: idFromSource(f), zone: roll(),
+      src: sourceFromCdnOrUrl(f)
+    })),
+    ...zonedBg.map(({ file, zone }) => ({
+      id: file, zone,
+      src: sourceFromCdnOrUrl(file)
+    }))
+  ]
 };
 
 
