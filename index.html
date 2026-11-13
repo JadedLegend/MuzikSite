@@ -541,13 +541,15 @@ const ZONE_COLORS = {
   earth: '#6b8260',
   meta:  '#9b7ec4'
 };
-// alchemical glyphs: the four elements, and mercury (mind, messenger) for meta
+// alchemical glyphs, following the OPTE canon: 🜃 belongs to Meta (earth's
+// symbol as the meta-ground, as in "Alchemical Musings"), so the earth zone
+// takes ♁, the older circled-cross sign for earth.
 const ZONE_GLYPHS = {
   water: '🜄',
   air:   '🜁',
   fire:  '🜂',
-  earth: '🜃',
-  meta:  '☿'
+  earth: '♁',
+  meta:  '🜃'
 };
 const ZONE_PALETTES = {
   water: ['#4aa3c7', '#2e7a9c', '#6bc4e0', '#1a4f66'],
@@ -1008,8 +1010,10 @@ function buildFragmentPool() {
   if (_fragmentPool) return _fragmentPool;
   const short = [];
   const long  = [];
+  const sentences_all = [];   // every sentence, any length — quarry for shards
   for (const entry of CORPUS) {
     const sentences = splitSentences(entry);
+    for (const s of sentences) if (s.length >= 25) sentences_all.push(s);
     // Single sentences
     for (const s of sentences) {
       const len = s.length;
@@ -1030,7 +1034,7 @@ function buildFragmentPool() {
       if (len >= LONG_FRAG_MIN && len <= LONG_FRAG_MAX) long.push(trio);
     }
   }
-  _fragmentPool = { short, long };
+  _fragmentPool = { short, long, sentences: sentences_all };
   return _fragmentPool;
 }
 
@@ -1057,7 +1061,10 @@ function pickFragment(longForm = false) {
 // side by side, unsmoothed. mutate: one small change — drop a clause, flip a
 // phrase, or swap one word for another from the corpus. generate: waits for
 // the slow-alchemy agent pass; until then it falls back to select.
-const OPERATION_WEIGHTS = { select: 0.40, recombine: 0.30, mutate: 0.20, generate: 0.10 };
+// shard: a few words cut loose from anywhere in a sentence, left open-ended.
+// The overflow of words is not permission to finish sentences — it is more
+// pieces, more angles. Shards lead; whole sentences are the rarer gesture.
+const OPERATION_WEIGHTS = { shard: 0.42, select: 0.18, recombine: 0.18, mutate: 0.14, generate: 0.08 };
 
 const STOPWORDS = new Set(('the a an and or but of to in on at by for with from as is are was were be been ' +
   'it its this that these those i you he she we they my your his her our their not no so if then than ' +
@@ -1136,9 +1143,43 @@ function mutateFragment(longForm) {
   return { ...base, op: 'select' };
 }
 
+// words a shard may begin on — natural joints inside a sentence
+const SHARD_JOINTS = new Set(('the a an to of in on and but or nor when where that which through ' +
+  'between without beneath into as like with from what who how if until while because before ' +
+  'after within across toward towards under over beyond not never only every each its their our').split(' '));
+const bareWord = w => w.toLowerCase().replace(/[^a-z']/g, '');
+
+function shardFragment() {
+  const sentences = buildFragmentPool().sentences;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const words = pick(sentences).split(/\s+/).filter(Boolean);
+    if (words.length < 5) continue;
+    // possible starting points: the sentence start, after punctuation, or on a joint word
+    const starts = [0];
+    for (let i = 1; i < words.length - 2; i++) {
+      if (/[,;:]$/.test(words[i - 1]) || SHARD_JOINTS.has(bareWord(words[i]))) starts.push(i);
+    }
+    const start = pick(starts);
+    let end = Math.min(words.length, start + 3 + Math.floor(Math.random() * 7));   // 3–9 words
+    for (let j = start + 2; j < end; j++) {
+      if (/[,;:.!?]$/.test(words[j])) { end = j + 1; break; }   // stop at a natural pause
+    }
+    while (end - start > 3 && SHARD_JOINTS.has(bareWord(words[end - 1]))) end--;   // no dangling "the"
+    const text = words.slice(start, end).join(' ')
+      .replace(/^["'(\[]+/, '')
+      .replace(/[,;:.]+$/, '')          // shards stay open — no closing period
+      .replace(/["')\]]+$/, '');
+    if (text.length < 12 || recentFragments.includes(text)) continue;
+    recentFragments.push(text);
+    if (recentFragments.length > FRAG_MEMORY) recentFragments.shift();
+    return { text, longForm: false, op: 'shard' };
+  }
+  return { ...pickFragment(false), op: 'select' };
+}
+
 function recombineFragments() {
-  const a = pickFragment(false);
-  const b = pickFragment(false);
+  const piece = () => (Math.random() < 0.65 ? shardFragment() : pickFragment(false));
+  const a = piece(), b = piece();
   const text = a.text + '\n' + b.text;
   return { text, longForm: text.length > 150, op: 'recombine' };
 }
@@ -1146,7 +1187,8 @@ function recombineFragments() {
 function operateFragment({ allowRecombine = true, preferShort = false } = {}) {
   let op = weightedRoll(OPERATION_WEIGHTS);
   if (op === 'recombine' && !allowRecombine) op = 'mutate';
-  const longForm = preferShort ? false : Math.random() < 0.28;
+  const longForm = preferShort ? false : Math.random() < 0.12;
+  if (op === 'shard')     return shardFragment();
   if (op === 'recombine') return recombineFragments();
   if (op === 'mutate')    return mutateFragment(longForm);
   return { ...pickFragment(longForm), op: 'select' };   // select, and generate for now
@@ -1160,11 +1202,15 @@ function operateFragment({ allowRecombine = true, preferShort = false } = {}) {
 // echo:    one fragment repeats behind itself, fainter, like reverb.
 const ROOM_MODE_WEIGHTS = { scatter: 0.38, whisper: 0.15, stanza: 0.17, cascade: 0.14, echo: 0.16 };
 
-function actuateFragments(roomMode = 'scatter') {
+function actuateFragments(roomMode = 'scatter', openSpaces = 3) {
   if (roomMode === 'whisper') {
     return [operateFragment({ allowRecombine: false, preferShort: true })];
   }
-  return [0, 1, 2].map(() => operateFragment());
+  // scatter rooms may overflow: 3–5 small presences, never more than the open spaces
+  const count = roomMode === 'scatter'
+    ? Math.max(1, Math.min(openSpaces, 3 + Math.floor(Math.random() * 3)))
+    : 3;
+  return Array.from({ length: count }, () => operateFragment());
 }
 
 
@@ -1845,7 +1891,7 @@ function renderRoom(options = {}) {
   // 4. text — the room chooses how its words speak, then places them
   const roomMode   = weightedRoll(ROOM_MODE_WEIGHTS);
   roomEl.dataset.textMode = roomMode;
-  const fragments  = actuateFragments(roomMode);
+  const fragments  = actuateFragments(roomMode, tonal.others.length);
   const field      = coherenceClearanceCrystallizer({ zone, background: bg.item, tonal, fragments });
   const assignments = shapeRoomText(targetTactile(fragments, field), roomMode)
     .filter(a => !a.shape.skip);
