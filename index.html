@@ -352,6 +352,23 @@
   }
   #zone-indicator .zone-glyph { font-size: 13px; letter-spacing: 0; margin-right: 0.6em; }
 
+  /* phones: smaller controls leave more of the room for the room */
+  @media (max-width: 600px) {
+    .sequence-btn,
+    #sanctuary-btn {
+      font-size: 9.5px;
+      letter-spacing: 0.2em;
+      padding: 11px 13px 11px 15px;
+    }
+    .sequence-btn { right: 14px; }
+    .sequence-stack .sequence-btn:first-child { top: 14px; }
+    #shift-btn { bottom: 14px; }
+    #sanctuary-btn { left: 14px; }
+    #zone-indicator { top: 56px; right: 16px; }
+    .tx-play { width: 34px; height: 34px; }
+    .tx-time { font-size: 10px; }
+  }
+
   /* ── sanctuary button ── */
   #sanctuary-btn {
     top: 50%;
@@ -524,13 +541,13 @@ const ZONE_COLORS = {
   earth: '#6b8260',
   meta:  '#9b7ec4'
 };
-// alchemical glyphs: the four elements, and quintessence for meta
+// alchemical glyphs: the four elements, and mercury (mind, messenger) for meta
 const ZONE_GLYPHS = {
   water: '🜄',
   air:   '🜁',
   fire:  '🜂',
   earth: '🜃',
-  meta:  '🜀'
+  meta:  '☿'
 };
 const ZONE_PALETTES = {
   water: ['#4aa3c7', '#2e7a9c', '#6bc4e0', '#1a4f66'],
@@ -789,6 +806,11 @@ function tonalTrinityTradition(zone) {
   let cellW = a / cellH;
   if (cellW > 0.96) { cellW = 0.96; cellH = cellW * (ar / r); }
   if (cellH > 0.92) { cellH = 0.92; cellW = cellH * (r / ar); }
+  // the song card needs room for its title and controls on small screens
+  if (item.kind === 'audio') {
+    const H = Math.max(window.innerHeight, 1);
+    cellH = Math.max(cellH, Math.min(150, H * 0.3) / H);
+  }
 
   // pick anchor
   const G = 0.012;
@@ -823,6 +845,12 @@ function tonalTrinityTradition(zone) {
   // ── FIX: push media cell away from fixed UI buttons ──────────────────────
   const exclusions = getButtonExclusionZones();
   rect = nudgeAwayFromButtons(rect, exclusions);
+  // on small screens there may be nowhere to nudge to: shrink gently, retry
+  for (let k = 0; k < 10 && exclusions.some(ex => rectsOverlap(rect, ex)); k++) {
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    const w = rect.w * 0.9, h = rect.h * 0.9;
+    rect = nudgeAwayFromButtons({ x: cx - w / 2, y: cy - h / 2, w, h }, exclusions);
+  }
 
   // subdivide leftover into text cell pockets, also excluding button zones
   const others = subdivide(rect, anchor, G, exclusions);
@@ -846,8 +874,20 @@ function subdivide(audioRect, anchor, G, exclusions = []) {
     if (pocket.w > 0.10 && pocket.h > 0.09) pockets.push(pocket);
   };
 
+  // tall, narrow screens (phones held upright): thirds of the width are too
+  // thin to hold words, so open space is cut into full-width bands instead
+  const portrait = window.innerWidth / Math.max(window.innerHeight, 1) < 0.9;
+
   const addRow = (y, h, side) => {
     if (h <= 0.09) return;
+    if (portrait) {
+      const bands = h > 0.36 ? 3 : h > 0.2 ? 2 : 1;
+      const bh = h / bands;
+      for (let b = 0; b < bands; b++) {
+        addPocket({ x: left, y: y + b * bh, w: right - left, h: bh - (b < bands - 1 ? G : 0), side });
+      }
+      return;
+    }
     const third = (right - left) / 3;
     addPocket({ x: left,              y, w: third - G,     h, side });
     addPocket({ x: left + third,      y, w: third - G,     h, side });
@@ -856,6 +896,7 @@ function subdivide(audioRect, anchor, G, exclusions = []) {
 
   const addColumn = (x, w, side) => {
     if (w <= 0.10) return;
+    if (portrait && w < 0.3) return;   // slivers beside the song can't hold words on a phone
     const third = (bottom - top) / 3;
     addPocket({ x, y: top,              w, h: third - G,     side });
     addPocket({ x, y: top + third,      w, h: third - G,     side });
@@ -1444,9 +1485,9 @@ function shapeRoomText(assignments, roomMode) {
       const rowsAt = s => shape.lines.reduce((rows, line, k) => {
         const indent = shape.cascade ? k * 1.5 * s : 0;
         const room = Math.max(contentW - indent, s * 4);
-        return rows + Math.max(1, Math.ceil((line.length * (0.6 + ls) * s) / room));
+        return rows + Math.max(1, Math.ceil((line.length * (0.63 + ls) * s) / room));
       }, 0);
-      while (size > 11 && rowsAt(size) * size * lh > contentH * 0.95) size *= 0.92;
+      while (size > 11 && rowsAt(size) * size * lh > contentH * 0.9) size *= 0.92;
       if (contentW < 60 || rowsAt(size) * size * lh > contentH * 1.02) {
         return { ...a, style, shape: { ...shape, skip: true } };
       }
