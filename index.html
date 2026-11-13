@@ -4,16 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Fearless Coherence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@300;400;500&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="corpus.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+  :root {
+    --mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --sans: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+    --zone: #9b7ec4;          /* set per room by the zone navigator */
+    --zone-glow: #9b7ec466;
+  }
+
   html, body {
     width: 100%; height: 100%;
     overflow: hidden;
-    background: #0a0a0c;
+    background: #07070a;
     color: #d8d8db;
-    font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    font-family: var(--mono);
+    -webkit-font-smoothing: antialiased;
   }
 
   /* ── the room: full viewport ── */
@@ -32,6 +44,39 @@
     background-repeat: no-repeat;
     transition: opacity 800ms cubic-bezier(.4,.1,.2,1);
     z-index: 0;
+    will-change: transform;
+    animation: bg-drift 52s ease-in-out infinite alternate;
+  }
+  @keyframes bg-drift {
+    from { transform: scale(1.04) translate(-0.8%, -0.5%); }
+    to   { transform: scale(1.11) translate(0.9%, 0.7%); }
+  }
+  /* darkened edges pull the eye inward */
+  #room .vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.38) 78%, rgba(0,0,0,0.72) 100%);
+  }
+  /* fine film grain over everything */
+  #grain {
+    position: fixed;
+    inset: -50%;
+    z-index: 150;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain-shift 1.2s steps(6) infinite;
+  }
+  @keyframes grain-shift {
+    0% { transform: translate(0, 0); }       20% { transform: translate(-3%, 2%); }
+    40% { transform: translate(2%, -3%); }   60% { transform: translate(-2%, -1%); }
+    80% { transform: translate(3%, 3%); }    100% { transform: translate(0, 0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #room .bg, #grain { animation: none; }
   }
 
   /* ── cells sit above the background ── */
@@ -44,74 +89,145 @@
     justify-content: center;
   }
 
+  /* ── the transmission: song or video cell ── */
   .cell-audio {
     z-index: 2;
-    opacity: 0.86;
-    transition: opacity 300ms, transform 700ms cubic-bezier(.22,1,.36,1);
-    backdrop-filter: blur(10px);
-    background: linear-gradient(180deg, rgba(8,8,10,0.42), rgba(18,18,24,0.22));
-    border: 1px solid rgba(120,120,140,0.08);
+    overflow: visible;
+    transition: transform 700ms cubic-bezier(.22,1,.36,1), box-shadow 600ms;
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.05);
   }
-  .cell-audio:hover {
-    opacity: 0.96;
+  /* zone-coloured corner marks, like a targeting frame */
+  .cell-audio::before,
+  .cell-audio::after {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    border: 1px solid var(--zone);
+    pointer-events: none;
+    opacity: 0.85;
+    transition: border-color 600ms;
   }
-  .cell-audio iframe,
-  .cell-audio video,
-  .cell-audio audio {
-    width: 100%;
-    height: 100%;
+  .cell-audio::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .cell-audio::after  { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+  .cell-audio video {
+    width: 100%; height: 100%;
+    display: block;
     border: 0;
     background: #000;
-    display: block;
+    object-fit: contain;
   }
-  .cell-audio video { object-fit: contain; }
   .cell-audio.audio-shell {
     align-items: stretch;
     justify-content: stretch;
-    padding: 14px;
-    background: linear-gradient(180deg, rgba(8,8,10,0.36), rgba(18,18,24,0.16));
+    background: linear-gradient(160deg, rgba(10,10,14,0.66), rgba(16,14,24,0.40));
+    backdrop-filter: blur(16px) saturate(1.25);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25);
   }
-  .audio-card {
+  .tx-card {
     position: relative;
-    width: 100%;
-    height: 100%;
+    width: 100%; height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    padding: clamp(12px, 1.7vmin, 22px) clamp(14px, 2vmin, 26px);
+    overflow: hidden;
+  }
+  .tx-scope {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .tx-head {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .tx-label {
+    font: 500 10px/1.4 var(--mono);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: rgba(232,232,236,0.48);
+    white-space: nowrap;
+  }
+  .tx-glyph {
+    color: var(--zone);
+    font-size: 13px;
+    letter-spacing: 0;
+    margin-right: 0.7em;
+    text-shadow: 0 0 10px var(--zone-glow);
+  }
+  .tx-title {
+    font-family: var(--display);
+    font-weight: 500;
+    font-size: clamp(17px, 2.3vmin, 28px);
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    color: #f5f2f8;
+    text-align: right;
+    text-wrap: balance;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.6);
+  }
+  .tx-controls {
+    position: relative;
+    display: flex;
+    align-items: center;
     gap: 14px;
   }
-  .audio-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 42px;
-    padding-right: min(52%, 340px);
-    color: rgba(232,232,236,0.94);
+  .tx-play {
+    flex: none;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--zone);
+    background: rgba(0,0,0,0.28);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: box-shadow 300ms, background 300ms, transform 200ms;
   }
-  .audio-label {
-    font-size: 10px;
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: rgba(232,232,236,0.58);
+  .tx-play:hover { box-shadow: 0 0 22px var(--zone-glow); background: rgba(255,255,255,0.05); }
+  .tx-play:active { transform: scale(0.94); }
+  .tx-play:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+  .tx-play svg { width: 13px; height: 13px; fill: currentColor; }
+  .tx-track {
+    flex: 1;
+    position: relative;
+    height: 20px;
+    cursor: pointer;
   }
-  .audio-title {
+  .tx-track::before {
+    content: '';
     position: absolute;
-    top: 0;
-    right: 0;
-    max-width: min(52%, 340px);
-    font-size: 14px;
-    line-height: 1.35;
+    left: 0; right: 0; top: 50%;
+    height: 1px;
+    background: rgba(255,255,255,0.16);
+  }
+  .tx-fill {
+    position: absolute;
+    left: 0; top: 50%;
+    height: 1px; width: 0;
+    background: var(--zone);
+    box-shadow: 0 0 8px var(--zone);
+  }
+  .tx-fill::after {
+    content: '';
+    position: absolute;
+    right: -3px; top: -3px;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 10px var(--zone), 0 0 2px #fff;
+  }
+  .tx-time {
+    flex: none;
+    font: 400 11px var(--mono);
     letter-spacing: 0.08em;
-    text-align: right;
-    color: rgba(245,245,248,0.96);
-  }
-  .cell-audio audio {
-    background: transparent;
-    min-height: 54px;
-    opacity: 0.92;
-  }
-  .cell-audio audio::-webkit-media-controls-panel {
-    background: rgba(232,232,238,0.72);
+    color: rgba(232,232,236,0.6);
+    font-variant-numeric: tabular-nums;
   }
 
   /* ── text cells ── */
@@ -171,60 +287,78 @@
   .sequence-stack {
     position: static;
   }
-  .sequence-btn {
+  /* shared look for the room's three controls: dark glass, corner marks */
+  .sequence-btn,
+  #sanctuary-btn {
     position: fixed;
-    right: 24px;
     z-index: 100;
-    background: rgba(17,17,20,0.85);
-    border: 1px solid rgba(232,232,235,0.86);
-    color: #a8a8ad;
-    font-family: inherit;
-    font-size: 12px;
-    letter-spacing: 2px;
-    padding: 12px 24px;
+    background: rgba(8,8,12,0.52);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: rgba(236,236,240,0.82);
+    font: 500 11px/1 var(--mono);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 14px 22px 14px 25px;
     cursor: pointer;
-    transition: color 200ms, border-color 200ms, background 200ms;
-    text-transform: lowercase;
+    transition: color 250ms, border-color 400ms, background 250ms, box-shadow 400ms;
   }
-  .sequence-stack .sequence-btn:first-child {
-    top: 24px;
+  .sequence-btn::before,
+  #sanctuary-btn::before {
+    content: '';
+    position: absolute;
+    top: -1px; left: -1px;
+    width: 7px; height: 7px;
+    border-top: 1px solid var(--zone);
+    border-left: 1px solid var(--zone);
+    transition: border-color 600ms;
   }
-  #shift-btn {
-    bottom: 24px;
+  .sequence-btn::after,
+  #sanctuary-btn::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; right: -1px;
+    width: 7px; height: 7px;
+    border-bottom: 1px solid var(--zone);
+    border-right: 1px solid var(--zone);
+    transition: border-color 600ms;
   }
-  .sequence-btn:hover { color: #e8e8eb; border-color: #e8e8eb; background: rgba(25,25,30,0.9); }
+  .sequence-btn:hover,
+  #sanctuary-btn:hover {
+    color: #fff;
+    border-color: var(--zone);
+    background: rgba(20,20,28,0.68);
+    box-shadow: 0 0 26px var(--zone-glow);
+  }
+  .sequence-btn:focus-visible,
+  #sanctuary-btn:focus-visible { outline: 1px solid #fff; outline-offset: 4px; }
+
+  .sequence-btn { right: 24px; }
+  .sequence-stack .sequence-btn:first-child { top: 24px; }
+  #shift-btn { bottom: 24px; }
 
   #zone-indicator {
     position: fixed;
     top: 76px;
-    right: 28px;
+    right: 26px;
     z-index: 100;
-    font-size: 10px;
-    letter-spacing: 2px;
-    text-transform: lowercase;
-    opacity: 0.35;
-    transition: color 400ms;
+    font: 400 10px var(--mono);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    transition: color 600ms;
+    text-shadow: 0 0 12px var(--zone-glow);
   }
+  #zone-indicator .zone-glyph { font-size: 13px; letter-spacing: 0; margin-right: 0.6em; }
 
   /* ── sanctuary button ── */
   #sanctuary-btn {
-    position: fixed;
     top: 50%;
     left: 24px;
     transform: translateY(-50%);
-    z-index: 100;
-    background: rgba(17,17,20,0.85);
-    border: 1px solid rgba(232,232,235,0.86);
-    color: #e8e8eb;
-    font-family: inherit;
-    font-size: 12px;
-    letter-spacing: 0.24em;
-    padding: 14px 28px;
-    cursor: pointer;
-    transition: color 200ms, border-color 200ms, background 200ms;
-    text-transform: uppercase;
+    color: #f0eef4;
   }
-  #sanctuary-btn:hover { color: #ffffff; border-color: #ffffff; background: rgba(25,25,30,0.9); }
 
   /* ── sanctuary page ── */
   #sanctuary {
@@ -280,13 +414,14 @@
     text-transform: uppercase;
   }
   #sanctuary .mantra {
-    max-width: 440px;
+    max-width: 460px;
     text-align: center;
     color: #e6e1eb;
-    font-size: clamp(11px, 1.62vh, 14px);
-    line-height: 1.58;
+    font-family: var(--display);
+    font-size: clamp(13px, 2.05vh, 19px);
+    line-height: 1.5;
     margin-top: 3vh;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.02em;
   }
   #sanctuary .mantra em {
     font-style: normal;
@@ -364,7 +499,9 @@
 <!-- ── the room ── -->
 <div id="room">
   <div class="bg" id="bg"></div>
+  <div class="vignette"></div>
 </div>
+<div id="grain"></div>
 <div id="glitch-veil"></div>
 <div id="zone-indicator"></div>
 <button id="sanctuary-btn">SANCTUARY</button>
@@ -386,6 +523,14 @@ const ZONE_COLORS = {
   fire:  '#d97443',
   earth: '#6b8260',
   meta:  '#9b7ec4'
+};
+// alchemical glyphs: the four elements, and quintessence for meta
+const ZONE_GLYPHS = {
+  water: '🜄',
+  air:   '🜁',
+  fire:  '🜂',
+  earth: '🜃',
+  meta:  '🜀'
 };
 const ZONE_PALETTES = {
   water: ['#4aa3c7', '#2e7a9c', '#6bc4e0', '#1a4f66'],
@@ -987,9 +1132,9 @@ function actuateFragments(roomMode = 'scatter') {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const FONTS = [
-  "'Georgia', 'Times New Roman', serif",
+  "'Cormorant Garamond', Georgia, serif",
   "'JetBrains Mono', 'IBM Plex Mono', monospace",
-  "'Helvetica Neue', 'Arial', sans-serif"
+  "'Space Grotesk', 'Helvetica Neue', Arial, sans-serif"
 ];
 
 const ALIGNS = ['left', 'center', 'right'];
@@ -1253,7 +1398,7 @@ function shapeRoomText(assignments, roomMode) {
 
     if (roomMode === 'whisper') {
       shape.lines = breakAtPauses(fragment.text, 6);
-      size = fitLines(cell, shape.lines, lh, 58, 20);
+      size = fitLines(cell, shape.lines, lh, 58, 13);
       style.opacity = rand(0.58, 0.78);
       style.letterSpacing = rand(0.02, 0.07).toFixed(3) + 'em';
       style.textAlign = 'center';
@@ -1268,14 +1413,43 @@ function shapeRoomText(assignments, roomMode) {
       size = Math.min(size * 1.1, fitLines(cell, stepped, lh, 32));
     }
 
-    // margin: a short line runs vertically along a tall, narrow cell
+    // margin: a short line runs vertically along a tall, narrow cell.
+    // A cell too narrow for horizontal words must go vertical or stay silent.
     const cellPxW = cell.w * W, cellPxH = cell.h * H;
+    const tooNarrow = cellPxW < 150;
+    if (tooNarrow && !(cellPxW >= 40 && cellPxH > 200 && fragment.text.length <= 90)) {
+      return { ...a, style, shape: { ...shape, skip: true } };
+    }
     if (roomMode !== 'whisper' && !shape.cascade && !shape.echo &&
-        cellPxH > cellPxW * 0.95 && cellPxH > 220 && fragment.text.length <= 90 && Math.random() < 0.22) {
+        cellPxH > cellPxW * 0.95 && cellPxH > 200 && fragment.text.length <= 90 &&
+        (tooNarrow || Math.random() < 0.22)) {
       shape.vertical = true;
       shape.lines = [fragment.text.replace(/\n/g, ' ')];
-      const colLen = cellPxH * 0.80, colRoom = cellPxW * 0.70;
-      size = clamp(Math.sqrt((colRoom * colLen) / (fragment.text.length * 0.62 * lh)), 11, 22);
+      style.padding = '18px 6px';
+      const colLen = (cellPxH - 36) * 0.85, colRoom = (cellPxW - 12) * 0.62;
+      size = Math.min(22, colRoom / lh,
+        Math.sqrt((colRoom * colLen) / (fragment.text.length * 0.62 * lh)));
+      if (size < 10) return { ...a, style, shape: { ...shape, skip: true } };
+    }
+
+    // final fit: estimate how the words will actually wrap inside the cell;
+    // shrink until they fit, and if they can't fit legibly, sit this room out
+    if (!shape.vertical && tooNarrow) {
+      return { ...a, style, shape: { ...shape, skip: true } };
+    }
+    if (!shape.vertical) {
+      const pad = clamp(Math.min(W, H) * 0.022, 14, 34);
+      const contentW = cellPxW - pad * 2, contentH = cellPxH - pad * 2;
+      const ls = parseFloat(style.letterSpacing) || 0;
+      const rowsAt = s => shape.lines.reduce((rows, line, k) => {
+        const indent = shape.cascade ? k * 1.5 * s : 0;
+        const room = Math.max(contentW - indent, s * 4);
+        return rows + Math.max(1, Math.ceil((line.length * (0.6 + ls) * s) / room));
+      }, 0);
+      while (size > 11 && rowsAt(size) * size * lh > contentH * 0.95) size *= 0.92;
+      if (contentW < 60 || rowsAt(size) * size * lh > contentH * 1.02) {
+        return { ...a, style, shape: { ...shape, skip: true } };
+      }
     }
 
     style.fontSize = Math.round(size) + 'px';
@@ -1303,6 +1477,156 @@ function fillFragment(el, { lines, cascade, arrival }) {
     el.appendChild(lineEl);
   });
 }
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TRANSMISSION PLAYER — custom controls and a live waveform (the scope)
+// ═══════════════════════════════════════════════════════════════════════════
+const ICON_PLAY  = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>';
+let zoneColorNow = '#9b7ec4';
+
+function fmtTime(s) {
+  if (!isFinite(s) || s < 0) s = 0;
+  return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+}
+
+function wireTransmission(cell, audio) {
+  const btn   = cell.querySelector('.tx-play');
+  const track = cell.querySelector('.tx-track');
+  const fill  = cell.querySelector('.tx-fill');
+  const time  = cell.querySelector('.tx-time');
+
+  const sync = () => {
+    const d = audio.duration, t = audio.currentTime;
+    const f = d ? t / d : 0;
+    fill.style.width = (f * 100) + '%';
+    time.textContent = fmtTime(t) + ' / ' + fmtTime(d);
+    track.setAttribute('aria-valuenow', Math.round(f * 100));
+  };
+  const icon = () => {
+    const playing = !audio.paused;
+    btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  };
+  ['timeupdate', 'loadedmetadata', 'durationchange'].forEach(e => audio.addEventListener(e, sync));
+  ['play', 'pause', 'ended'].forEach(e => audio.addEventListener(e, icon));
+
+  btn.addEventListener('click', () => {
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  });
+
+  const seekTo = clientX => {
+    const r = track.getBoundingClientRect();
+    const f = clamp((clientX - r.left) / r.width, 0, 1);
+    if (isFinite(audio.duration)) audio.currentTime = f * audio.duration;
+  };
+  track.addEventListener('pointerdown', e => {
+    seekTo(e.clientX);
+    track.setPointerCapture(e.pointerId);
+    const move = ev => seekTo(ev.clientX);
+    const up = () => {
+      track.removeEventListener('pointermove', move);
+      track.removeEventListener('pointerup', up);
+    };
+    track.addEventListener('pointermove', move);
+    track.addEventListener('pointerup', up);
+  });
+  track.addEventListener('keydown', e => {
+    if (!isFinite(audio.duration)) return;
+    if (e.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+    if (e.key === 'ArrowLeft')  audio.currentTime = Math.max(0, audio.currentTime - 5);
+  });
+
+  attachScope(audio);
+}
+
+// The scope listens to the song through the browser's audio graph. Browsers
+// only open that graph after a visitor touches the page, so until then the
+// scope breathes on its own; after the first touch it draws the real sound.
+let audioCtx = null;
+let scopeAudio = null;
+let scopeAnalyser = null;
+const scopeAnalysers = new WeakMap();
+
+function attachScope(audio) {
+  scopeAudio = audio;
+  scopeAnalyser = scopeAnalysers.get(audio) || null;
+  if (scopeAnalyser || !audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const source = audioCtx.createMediaElementSource(audio);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.8;
+    source.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    scopeAnalysers.set(audio, analyser);
+    scopeAnalyser = analyser;
+  } catch (err) {
+    scopeAnalyser = null;
+  }
+}
+
+['pointerdown', 'keydown'].forEach(evt => window.addEventListener(evt, () => {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+  }
+  const wake = () => { if (scopeAudio && scopeAudio.isConnected) attachScope(scopeAudio); };
+  if (audioCtx.state === 'running') wake();
+  else audioCtx.resume().then(wake).catch(() => {});
+}, { passive: true }));
+
+const scopeBuf = new Uint8Array(2048);
+function drawScope(now) {
+  requestAnimationFrame(drawScope);
+  if (!scopeAudio || !scopeAudio.isConnected) return;
+  const canvas = scopeAudio.parentElement.querySelector('.tx-scope');
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  const mid = h * 0.55, amp = h * 0.32;
+  const playing = !scopeAudio.paused;
+  g.lineWidth = 1.2;
+  g.strokeStyle = zoneColorNow;
+  g.shadowColor = zoneColorNow;
+  g.shadowBlur = 12;
+  g.globalAlpha = 0.6;
+  g.beginPath();
+  if (scopeAnalyser && playing) {
+    scopeAnalyser.getByteTimeDomainData(scopeBuf);
+    const step = scopeBuf.length / w;
+    for (let x = 0; x <= w; x += 2) {
+      const taper = Math.sqrt(Math.sin((x / w) * Math.PI));
+      const v = (scopeBuf[Math.min(scopeBuf.length - 1, Math.floor(x * step))] - 128) / 128;
+      const y = mid + v * amp * 1.7 * taper;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+  } else {
+    const t = now / 1000;
+    const energy = playing ? 0.32 : 0.07;
+    for (let x = 0; x <= w; x += 3) {
+      const p = x / w, env = Math.sin(p * Math.PI);
+      const y = mid
+        + Math.sin(p * 13 + t * 1.5) * amp * energy * 0.55 * env
+        + Math.sin(p * 37 - t * 2.4) * amp * energy * 0.2 * env;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+  }
+  g.stroke();
+}
+requestAnimationFrame(drawScope);
 
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1390,8 +1714,11 @@ function renderRoom(options = {}) {
   // 1. call the zone
   const zone  = callZone();
   const color = ZONE_COLORS[zone];
-  zoneEl.textContent = zone;
+  zoneEl.innerHTML = `<span class="zone-glyph">${ZONE_GLYPHS[zone]}</span>${zone}`;
   zoneEl.style.color = color;
+  zoneColorNow = color;
+  document.documentElement.style.setProperty('--zone', color);
+  document.documentElement.style.setProperty('--zone-glow', color + '66');
 
   // 2. place background
   const bg = placeBackground(zone);
@@ -1415,13 +1742,26 @@ function renderRoom(options = {}) {
 
   if (tonal.item.kind === 'audio') {
     audioCell.classList.add('audio-shell');
-    audioCell.innerHTML = `<div class="audio-card">
-      <div class="audio-meta">
-        <span class="audio-label">transmission</span>
-        <span class="audio-title">${tonal.item.title}</span>
+    audioCell.innerHTML = `<div class="tx-card">
+      <canvas class="tx-scope"></canvas>
+      <div class="tx-head">
+        <span class="tx-label"><span class="tx-glyph">${ZONE_GLYPHS[zone]}</span>transmission</span>
+        <span class="tx-title"></span>
       </div>
-      <audio controls autoplay preload="metadata" src="${tonal.item.src}"></audio>
+      <div class="tx-controls">
+        <button class="tx-play" type="button" aria-label="Play">${ICON_PLAY}</button>
+        <div class="tx-track" role="slider" aria-label="Seek" tabindex="0"><div class="tx-fill"></div></div>
+        <span class="tx-time">0:00 / 0:00</span>
+      </div>
     </div>`;
+    audioCell.querySelector('.tx-title').textContent = tonal.item.title;
+    const audioEl = document.createElement('audio');
+    audioEl.crossOrigin = 'anonymous';   // lets the waveform read the sound
+    audioEl.preload = 'metadata';
+    audioEl.autoplay = true;
+    audioEl.src = tonal.item.src;
+    audioCell.querySelector('.tx-card').appendChild(audioEl);
+    wireTransmission(audioCell, audioEl);
   } else {
     audioCell.innerHTML = `<video src="${tonal.item.src}" controls autoplay preload="metadata"></video>`;
   }
@@ -1466,7 +1806,8 @@ function renderRoom(options = {}) {
   roomEl.dataset.textMode = roomMode;
   const fragments  = actuateFragments(roomMode);
   const field      = coherenceClearanceCrystallizer({ zone, background: bg.item, tonal, fragments });
-  const assignments = shapeRoomText(targetTactile(fragments, field), roomMode);
+  const assignments = shapeRoomText(targetTactile(fragments, field), roomMode)
+    .filter(a => !a.shape.skip);
 
   assignments.forEach(({ fragment, cell: rect, style, shape }, i) => {
     const textCell = document.createElement('div');
