@@ -117,6 +117,20 @@
     background: #000;
     object-fit: contain;
   }
+  /* title over a video, fading away while the visitor hovers to use controls */
+  .tx-caption {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px 34px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.72), rgba(0,0,0,0));
+    pointer-events: none;
+    transition: opacity 400ms;
+  }
+  .tx-caption .tx-title { text-align: left; font-size: clamp(15px, 2vmin, 22px); }
+  .cell-audio:hover .tx-caption { opacity: 0; }
   .cell-audio.audio-shell {
     align-items: stretch;
     justify-content: stretch;
@@ -647,6 +661,11 @@ const videoNames = [
   'AmazingBlazingMusing','AmusingMaze','AteSnax','CheckaDough','GanGain',
   'GrimmSales','Hrmph','InterestingTho','NotMeProbly','Trinne','TrippleTrial'
 ];
+// Videos that carry their own shape (many are tall). w and h are the real
+// pixel size, so the room can give each one a frame that fits it.
+const videoCatalog = [
+  // filled in when the new music videos are uploaded
+];
 const bgFiles = [
   'Mis1.jpg','Mis3.jpg','Mus2.jpg','Mus4.jpg','Mus5.jpg',
   'Mus6.jpg','Mus7.jpg','Mus8.jpg','Mus9.jpg','Mus10.jpg',
@@ -678,10 +697,16 @@ const media = {
     const title = titleFromAudioUrl(src);
     return { kind: 'audio', id: title, zone: roll(), title, src: MEDIA_BASE + 'audio/' + src };
   }),
-  video: videoNames.map(n => ({
-    kind: 'video', id: n, zone: roll(),
-    src: MEDIA_BASE + 'video/' + n + '.mp4'
-  })),
+  video: [
+    ...videoNames.map(n => ({
+      kind: 'video', id: n, zone: roll(), ratio: 16 / 9,
+      src: MEDIA_BASE + 'video/' + n + '.mp4'
+    })),
+    ...videoCatalog.map(v => ({
+      kind: 'video', id: v.file, title: v.title, zone: roll(), ratio: v.w / v.h,
+      src: MEDIA_BASE + 'video/' + v.file + '.mp4'
+    }))
+  ],
   bg: [
     ...bgFiles.map(f => ({
       id: idFromSource(f), zone: roll(),
@@ -797,10 +822,11 @@ function tonalTrinityTradition(zone) {
     pool.push(...media.audio, ...media.video);
   }
   const item = pick(pool);
-  const r = item.kind === 'audio' ? AUDIO_RATIO : VIDEO_RATIO;
+  const r = item.kind === 'audio' ? AUDIO_RATIO : (item.ratio || VIDEO_RATIO);
+  const tall = item.kind === 'video' && r < 1;
 
-  // shape the media cell
-  const scaleRange = item.kind === 'audio' ? [0.11, 0.18] : [0.22, 0.34];
+  // shape the media cell (tall videos take a little less area, leaving room for words)
+  const scaleRange = item.kind === 'audio' ? [0.11, 0.18] : tall ? [0.17, 0.26] : [0.22, 0.34];
   const a = rand(...scaleRange);
   const ar = (window.innerWidth / Math.max(window.innerHeight, 1)) || 1.6;
 
@@ -1850,7 +1876,14 @@ function renderRoom(options = {}) {
     audioCell.querySelector('.tx-card').appendChild(audioEl);
     wireTransmission(audioCell, audioEl);
   } else {
-    audioCell.innerHTML = `<video src="${tonal.item.src}" controls autoplay preload="metadata"></video>`;
+    audioCell.innerHTML = `<video src="${tonal.item.src}" controls autoplay preload="metadata" playsinline></video>`;
+    if (tonal.item.title) {
+      const cap = document.createElement('div');
+      cap.className = 'tx-caption';
+      cap.innerHTML = `<span class="tx-label"><span class="tx-glyph">${ZONE_GLYPHS[zone]}</span>transmission</span><span class="tx-title"></span>`;
+      cap.querySelector('.tx-title').textContent = tonal.item.title;
+      audioCell.appendChild(cap);
+    }
   }
   roomEl.appendChild(audioCell);
 
